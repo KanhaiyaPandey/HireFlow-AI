@@ -57,7 +57,7 @@ export const NAVIGATION: Record<Exclude<Role, 'CANDIDATE'>, NavGroup[]> = {
     {
       label: 'AI',
       items: [
-        { label: 'Screening', to: '/app/ai/screening', icon: Sparkles, ready: false, ai: true },
+        { label: 'Screening', to: '/app/ai/screening', icon: Sparkles, ready: true, ai: true },
         { label: 'Candidate search', to: '/app/ai/search', icon: ScanSearch, ready: false, ai: true },
       ],
     },
@@ -77,7 +77,7 @@ export const NAVIGATION: Record<Exclude<Role, 'CANDIDATE'>, NavGroup[]> = {
     {
       label: 'AI',
       items: [
-        { label: 'Screening', to: '/app/ai/screening', icon: Sparkles, ready: false, ai: true },
+        { label: 'Screening', to: '/app/ai/screening', icon: Sparkles, ready: true, ai: true },
         { label: 'Candidate search', to: '/app/ai/search', icon: ScanSearch, ready: false, ai: true },
       ],
     },

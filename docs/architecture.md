@@ -413,7 +413,7 @@ sequenceDiagram
 
 **As built (Day 11):**
 - `ScreeningService.start` checks the tenant, refuses a resume without text (**422**) and a company over its daily quota (**429**), writes the `PENDING` row and publishes `ScreeningRequestedEvent`. `ScreeningWorker` handles it `@Async` with `@TransactionalEventListener(AFTER_COMMIT)`, so the row always exists when the worker starts. The worker has no logged-in user, so every lookup takes the `companyId` explicitly (`ApplicationQueryService.find`, `JobQueryService.findRequirements`, `ResumeContentService`).
-- A second click while a screening is `PENDING` returns that screening instead of starting another. A `PENDING` row older than `hireflow.ai.screening-timeout` (10 minutes, e.g. after a restart) is marked `FAILED` and a new one starts.
+- A second click while a screening is `PENDING` returns that screening instead of starting another. Background work dies with the server, so `ScreeningSweeper` (`@Scheduled`, every minute) marks `PENDING` rows older than `hireflow.ai.screening-timeout` (10 minutes) as `FAILED`; the application can then be screened again.
 - `resumes.parsed_data` holds `{promptVersion, model, extraction}`. A cache from another prompt version is ignored and the resume is extracted again.
 - Both a provider error and an invalid reply count as a failed attempt. The stored `error_message` is a fixed, user-safe sentence; details go only to the log, and resume text is never logged.
 - `GeminiResumeExtractor` (the `ResumeExtractor` adapter) uses `ChatClient.responseEntity(ResumeExtraction.class)` with `response-mime-type: application/json` and temperature 0.1. The resume sits between `RESUME START` / `RESUME END` markers in the user message; occurrences of those markers inside the resume are replaced, so the text can't close the block. Text over 30,000 characters is cut.
@@ -437,6 +437,15 @@ sequenceDiagram
 The score is rounded to one decimal and stored with the full `score_breakdown`, so the UI can show each component. The **explanation is generated from a template**, not by the LLM. For example: *"Matches 4 of 5 required skills (missing: Kafka). Matches 1 of 2 preferred skills. 2.5 years of experience against a 2-year minimum."*
 
 Weights live in configuration (`hireflow.scoring.*`) with a `rubric_version` in the breakdown, so a change is traceable.
+
+### 8.4.1 Candidate matching dashboard (Day 12)
+
+The sidebar's **Screening** page shows one job's applicants ranked by match score, so a recruiter knows whom to read first. The ranking is an `ORDER BY` on the Java score; the LLM never ranks (rule 3), and nothing on the page changes an application.
+
+- `GET /ai/jobs/{jobId}/matches` returns a `PageResponse<JobMatch>`: each applicant with their **newest screening** (any status) and **newest completed score**, so a later failed run doesn't hide an earlier score. It is plain SQL in `JobMatchRepository` (`LEFT JOIN LATERAL … LIMIT 1` per application, which JPQL can't express), a read model over `applications`, `candidates` and `ai_screenings` (§4), scoped by `company_id`. Sort keys are `matchScore` (default, descending), `candidateName` and `appliedAt`, validated by `SortWhitelist`; applicants without a score always sort last (`NULLS LAST`).
+- `GET /ai/jobs/{jobId}/screening-summary` returns the counts: applicants, screened (have a completed screening), running, and not screened.
+- `POST /ai/jobs/{jobId}/screenings` (**202**) queues a screening for every applicant with no completed and no running screening: at most 50 per request and never beyond the day's quota. Resumes without text are skipped. The response says how many were started and skipped (`noText`, `overQuota`, `moreWaiting`). It shares the single-screening code path (`ScreeningService.queue`), so each one runs through the same worker, validation and cache.
+- The page polls the summary and the list every 2 seconds while anything is running.
 
 ### 8.5 Semantic candidate search
 
@@ -599,6 +608,7 @@ stateDiagram-v2
     - Recruiter sourcing: `POST /jobs/{id}/sourced-applications`, multipart with name, email, phone and file.
     - Images: `PUT` and `DELETE /companies/{id}/logo`, and `PUT` and `DELETE /employees/me/photo`.
   - AI screening (Day 11): `POST /applications/{id}/screenings` (**202** + `Location`, 422 without resume text, 429 over the daily quota), `GET /applications/{id}/screenings` (newest first) and `GET /ai/screenings/{id}` (poll this).
+  - Matching dashboard (Day 12): `GET /ai/jobs/{id}/matches`, `GET /ai/jobs/{id}/screening-summary`, `POST /ai/jobs/{id}/screenings` (bulk, 202).
   - AI (planned): `POST /interviews/{id}/questions`.
 - **List endpoints:** `?q=` is a case-insensitive "contains" search, in which `%` and `_` match literally. `?sort=` accepts only the fields documented on each endpoint; anything else is a `400` that lists the allowed fields.
 

@@ -33,6 +33,9 @@ import org.junit.jupiter.api.Test;
  */
 class ScreeningIT extends IntegrationTest {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.hireflow.ai.service.ScreeningSweeper sweeper;
+
     private static final String MODEL = "gemini-test";
     private static final String PROMPT = "resume-extraction-v1";
 
@@ -210,7 +213,7 @@ class ScreeningIT extends IntegrationTest {
     }
 
     @Test
-    void aSecondClickReturnsTheRunningScreeningButALostOneIsReplaced() throws Exception {
+    void aSecondClickReturnsTheRunningScreeningAndTheSweeperClosesLostOnes() throws Exception {
         Setup setup = applied();
         UUID running = jdbc.queryForObject("""
                 INSERT INTO ai_screenings (company_id, application_id, status) VALUES (?, ?, 'PENDING') RETURNING id
@@ -218,13 +221,15 @@ class ScreeningIT extends IntegrationTest {
 
         assertThat(start(setup)).isEqualTo(running);
 
+        // Started an hour ago and never finished (e.g. the server restarted): the sweeper closes it.
         jdbc.update("UPDATE ai_screenings SET created_at = now() - interval '1 hour' WHERE id = ?", running);
-        when(resumeExtractor.extract(anyString())).thenReturn(goodFacts());
-        UUID replacement = start(setup);
-
-        assertThat(replacement).isNotEqualTo(running);
+        assertThat(sweeper.failLostScreenings()).isPositive();
         assertThat(jdbc.queryForObject("SELECT status FROM ai_screenings WHERE id = ?", String.class, running))
                 .isEqualTo("FAILED");
+
+        when(resumeExtractor.extract(anyString())).thenReturn(goodFacts());
+        UUID replacement = start(setup);
+        assertThat(replacement).isNotEqualTo(running);
         awaitFinished(replacement, setup.company().recruiter().bearer());
     }
 

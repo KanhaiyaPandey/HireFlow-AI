@@ -88,6 +88,7 @@ function invalidateRecruitment(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: ['jobs'] }),
     queryClient.invalidateQueries({ queryKey: ['candidates'] }),
     queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+    queryClient.invalidateQueries({ queryKey: ['ai'] }), // the matching dashboard shows each stage
   ])
 }
 

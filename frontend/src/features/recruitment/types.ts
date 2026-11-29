@@ -141,3 +141,44 @@ export interface Screening {
   createdAt: string
   completedAt: string | null
 }
+
+/** Mirrors ai.dto.JobMatch: one applicant on the matching dashboard. */
+export interface JobMatch {
+  applicationId: string
+  candidateId: string
+  candidateName: string
+  candidateEmail: string
+  applicationStatus: ApplicationStatus
+  appliedAt: string
+  /** The newest screening of any status; null if never screened. */
+  latest: { id: string; status: ScreeningStatus } | null
+  /** The newest completed screening's result; a later failed run doesn't hide it. */
+  score: {
+    screeningId: string
+    matchScore: number
+    requiredMatched: number
+    requiredTotal: number
+    experienceYears: number
+    screenedAt: string
+  } | null
+}
+
+/** Sort keys the matches endpoint accepts. */
+export type JobMatchSortKey = 'matchScore' | 'candidateName' | 'appliedAt'
+
+/** Mirrors ai.dto.JobScreeningSummary */
+export interface JobScreeningSummary {
+  jobId: string
+  applicants: number
+  screened: number
+  running: number
+  notScreened: number
+}
+
+/** Mirrors ai.dto.BulkScreeningResponse */
+export interface BulkScreeningResult {
+  started: number
+  noText: number
+  overQuota: number
+  moreWaiting: boolean
+}
