@@ -501,6 +501,7 @@ stateDiagram-v2
 - Scheduling an interview for a `SHORTLISTED` application moves it to `INTERVIEW_SCHEDULED` in the same transaction (Day 14). Staff can also set `INTERVIEW_SCHEDULED` by hand, for interviews arranged outside the system.
 - Every change writes `application_status_history` and publishes `ApplicationStatusChangedEvent`.
 - Only HR admins and recruiters change status. AI never does.
+- Staff responses carry `allowedNextStatuses`, worked out from the same enum, so the UI offers exactly the moves the server will accept and never keeps its own copy of the rules (Day 10).
 - An invalid move returns a message listing the allowed next statuses. `ApplicationStatusTest` checks all 36 (from, to) pairs against this diagram.
 - **Jobs** have their own small lifecycle: `DRAFT → PUBLISHED → CLOSED`, a closed job can be reopened, and nothing returns to `DRAFT`. Only `PUBLISHED` jobs of `ACTIVE` companies appear on the job board or accept applications. Anything else is a 404 there, like an unknown id. Only drafts can be deleted, and closed jobs must be reopened before editing.
 
@@ -520,7 +521,7 @@ stateDiagram-v2
 | Media | Cloudinary delivery type | Who can open it |
 |---|---|---|
 | Company logos, employee profile pictures | `upload` (public), images only | Anyone with the URL. These are meant to be shown, and the URL goes in `companies.logo_url` / `employees.profile_picture_url` |
-| Resumes (PDF) | `authenticated`, uploaded as `raw` | Nobody directly. The API checks permissions, then returns a short-lived **signed** URL (or streams the file). Only `storage_key` is stored, never a URL |
+| Resumes (PDF) | `authenticated`, uploaded as `raw` | Nobody directly. The API checks permissions, then returns a short-lived **signed** URL. Only `storage_key` is stored, never a URL |
 
 - **Keys:**
   - Resumes get a fresh `resumes/{uuid}.pdf`.
@@ -539,8 +540,12 @@ stateDiagram-v2
   - **On upload:** the file is stored first and deleted again if the database transaction rolls back (`TransactionSynchronization.afterCompletion`).
   - **On delete:** the row is deleted first and the file only after commit.
   - A failed cleanup is only logged: an orphaned file is cheaper than a failed request. `SourcingIT` tests the rollback case.
-- **Downloads:** `GET /resumes/{id}/download` checks permissions, then answers **302** to the signed link (Cloudinary) or streams the file (local). The candidate can download their own resume; HR admins and recruiters only one submitted to their company. Everyone else gets 404.
-- **Local storage** serves public images from the API at `/media/**`. Private files live in a separate folder that is never served.
+- **Downloads** (decision D17): `GET /resumes/{id}/link` checks permissions, then returns `{url, fileName, expiresAt}`: a signed link that works for `hireflow.storage.download-link-ttl` (5 minutes) without any other credentials. The candidate can download their own resume; HR admins and recruiters only one submitted to their company. Everyone else gets 404.
+  - Why a link and not the bytes: the SPA keeps its access token in memory, so a plain `<a href>` or a new tab can't send it, and an XHR can't follow a redirect to another origin. The SPA fetches the link with its token, then lets the browser download it.
+  - `FileStorage.privateFileLink(key, downloadName)` returns a `TemporaryLink`. Cloudinary signs it with `privateDownload` (an `api.cloudinary.com` URL). Local storage signs a small JWT (`LocalFileLinks`, issuer `hireflow-files`, so an access token is never accepted as a file link) served by `GET /api/v1/files/{token}`. That endpoint is public: the signature is the permission, and a bad or expired token is a 404.
+  - Both answer with `Content-Disposition: attachment`, `Cache-Control: no-store` and `nosniff`, so a PDF never renders inside the app's origin.
+  - `GET /resumes/{id}/download` still exists for API clients: a **302** to the same link.
+- **Local storage** serves public images from the API at `/media/**`. Private files live in a separate folder that is never served directly, only through signed `/files/{token}` links.
 
 ---
 
@@ -580,7 +585,7 @@ stateDiagram-v2
     - `GET /dashboard/employee-analytics?zone=` (HR admin): totals, active employees by department (plus "Unassigned"), and joiners per month for the last 12 months.
     - Days and months are calendar days in the viewer's time zone (`zone`), so an application at 23:30 in Bengaluru counts on that Bengaluru day.
   - Files (Day 6):
-    - Resumes: `POST`, `GET` and `DELETE /candidates/me/resumes`, and `GET /resumes/{id}/download`.
+    - Resumes: `POST`, `GET` and `DELETE /candidates/me/resumes`, `GET /resumes/{id}/link` (signed link, Day 10) and `GET /resumes/{id}/download` (302 to it); `GET /files/{token}` serves local signed links.
     - Recruiter sourcing: `POST /jobs/{id}/sourced-applications`, multipart with name, email, phone and file.
     - Images: `PUT` and `DELETE /companies/{id}/logo`, and `PUT` and `DELETE /employees/me/photo`.
   - AI (planned): `GET /ai/screenings/{id}`, `GET /applications/{id}/screenings`, `POST /interviews/{id}/questions`.
@@ -608,6 +613,7 @@ stateDiagram-v2
 | D14 | Employees always have a login; HR adds them by invite | One identity per person; the employee's self-service profile needs it | Employees without system access are needed |
 | D16 | Dashboard aggregations are plain SQL (`NamedParameterJdbcTemplate`), not JPA | Grouping by day or month, `FILTER`, `AT TIME ZONE` and zero-filling are SQL's job; the queries stay readable and are each scoped by `company_id` | Data volume needs pre-aggregated tables |
 | D15 | Cloudinary for all media: public images, private (`authenticated`) resumes behind signed URLs | One service for images and documents, a free tier, built-in image resizing for logos and avatars; no AWS IAM setup | Storage costs or compliance needs outgrow it |
+| D17 | Private files are downloaded through short-lived signed links (`GET /resumes/{id}/link`), signed by Cloudinary in production and by a file-link JWT locally | The SPA's access token lives in memory and can't ride along on a plain link; signed links work in a new tab or download, expire in minutes, and local development behaves like production | Files must be audited per download, or links must be revocable before they expire |
 
 ---
 

@@ -48,9 +48,9 @@ export const NAVIGATION: Record<Exclude<Role, 'CANDIDATE'>, NavGroup[]> = {
     {
       label: 'Hiring',
       items: [
-        { label: 'Jobs', to: '/app/jobs', icon: Briefcase, ready: false },
-        { label: 'Applications', to: '/app/applications', icon: FileStack, ready: false },
-        { label: 'Candidates', to: '/app/candidates', icon: UsersRound, ready: false },
+        { label: 'Jobs', to: '/app/jobs', icon: Briefcase, ready: true },
+        { label: 'Applications', to: '/app/applications', icon: FileStack, ready: true },
+        { label: 'Candidates', to: '/app/candidates', icon: UsersRound, ready: true },
         { label: 'Interviews', to: '/app/interviews', icon: CalendarClock, ready: false },
       ],
     },
@@ -68,9 +68,9 @@ export const NAVIGATION: Record<Exclude<Role, 'CANDIDATE'>, NavGroup[]> = {
     {
       label: 'Hiring',
       items: [
-        { label: 'Jobs', to: '/app/jobs', icon: Briefcase, ready: false },
-        { label: 'Applications', to: '/app/applications', icon: FileStack, ready: false },
-        { label: 'Candidates', to: '/app/candidates', icon: UsersRound, ready: false },
+        { label: 'Jobs', to: '/app/jobs', icon: Briefcase, ready: true },
+        { label: 'Applications', to: '/app/applications', icon: FileStack, ready: true },
+        { label: 'Candidates', to: '/app/candidates', icon: UsersRound, ready: true },
         { label: 'Interviews', to: '/app/interviews', icon: CalendarClock, ready: false },
       ],
     },

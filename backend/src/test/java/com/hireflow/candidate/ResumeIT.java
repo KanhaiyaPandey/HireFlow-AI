@@ -89,18 +89,36 @@ class ResumeIT extends IntegrationTest {
     }
 
     @Test
-    void ownerDownloadsTheirResume() throws Exception {
+    void ownerGetsASignedLinkThatWorksWithoutAuthorization() throws Exception {
         CandidateAccount candidate = fixtures.candidate();
         byte[] pdf = TestFiles.pdfWithText("Download me");
         UUID id = idOf(upload(candidate, TestFiles.resume(pdf)));
 
-        perform(get("/api/v1/resumes/{id}/download", id), candidate.bearer())
+        String url = com.jayway.jsonpath.JsonPath.read(body(perform(get("/api/v1/resumes/{id}/link", id), candidate.bearer())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileName").value("My Resume.pdf"))
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty())
+                .andReturn()), "$.url");
+        org.assertj.core.api.Assertions.assertThat(url).startsWith("/api/v1/files/");
+
+        // The link itself is the permission: no bearer token needed, as when a new tab opens it.
+        perform(get(url), null)
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
-                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
-                        org.hamcrest.Matchers.containsString("attachment")))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, org.hamcrest.Matchers.containsString("attachment")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(content().bytes(pdf));
+
+        // The old-style endpoint redirects to the same kind of link.
+        perform(get("/api/v1/resumes/{id}/download", id), candidate.bearer())
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, org.hamcrest.Matchers.startsWith("/api/v1/files/")));
+    }
+
+    @Test
+    void forgedFileLinksAre404() throws Exception {
+        perform(get("/api/v1/files/not-a-real-token"), null).andExpect(status().isNotFound());
+        perform(get("/api/v1/files/{token}", fixtures.newTenant().hrAdmin().accessToken()), null).andExpect(status().isNotFound());
     }
 
     @Test
@@ -147,7 +165,7 @@ class ResumeIT extends IntegrationTest {
     }
 
     private ResultActions download(UUID resumeId, String bearer) throws Exception {
-        return perform(get("/api/v1/resumes/{id}/download", resumeId), bearer);
+        return perform(get("/api/v1/resumes/{id}/link", resumeId), bearer);
     }
 
     private Path privateFile(UUID resumeId) {

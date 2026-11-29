@@ -27,6 +27,8 @@ interface ConfirmDialogProps {
   pending?: boolean
   /** Why the action failed, shown inside the dialog so the user can cancel or retry. */
   error?: ReactNode
+  /** Extra content under the description, e.g. an optional reason field. */
+  children?: ReactNode
   onConfirm: () => void
 }
 
@@ -40,6 +42,7 @@ export function ConfirmDialog({
   tone = 'default',
   pending = false,
   error,
+  children,
   onConfirm,
 }: ConfirmDialogProps) {
   return (
@@ -49,6 +52,7 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         {error && <FormAlert>{error}</FormAlert>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>

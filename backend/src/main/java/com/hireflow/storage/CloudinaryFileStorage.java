@@ -66,14 +66,14 @@ public class CloudinaryFileStorage implements FileStorage {
     }
 
     @Override
-    public PrivateFileAccess openPrivateFile(String key, String downloadName) {
-        long expiresAt = clock.instant().plus(downloadLinkTtl).getEpochSecond();
+    public TemporaryLink privateFileLink(String key, String downloadName) {
+        java.time.Instant expiresAt = clock.instant().plus(downloadLinkTtl);
         String url = call("sign download", () -> cloudinary.privateDownload(publicId(key), "", ObjectUtils.asMap(
                 "resource_type", RAW,
                 "type", AUTHENTICATED,
-                "expires_at", expiresAt,
+                "expires_at", expiresAt.getEpochSecond(),
                 "attachment", true)));
-        return new PrivateFileAccess.Redirect(URI.create(url));
+        return new TemporaryLink(URI.create(url), expiresAt);
     }
 
     @Override

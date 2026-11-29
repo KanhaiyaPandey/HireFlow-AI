@@ -40,7 +40,17 @@ export const router = createBrowserRouter([
         children: [
           {
             element: <RequireRole roles={['HR_ADMIN', 'RECRUITER']} />,
-            children: [{ index: true, lazy: page(() => import('@/features/dashboard/pages/OverviewPage')) }],
+            children: [
+              { index: true, lazy: page(() => import('@/features/dashboard/pages/OverviewPage')) },
+              { path: 'jobs', lazy: page(() => import('@/features/recruitment/pages/JobsPage')) },
+              { path: 'jobs/new', lazy: page(() => import('@/features/recruitment/pages/JobFormPage')) },
+              { path: 'jobs/:id', lazy: page(() => import('@/features/recruitment/pages/JobDetailPage')) },
+              { path: 'jobs/:id/edit', lazy: page(() => import('@/features/recruitment/pages/JobFormPage')) },
+              { path: 'applications', lazy: page(() => import('@/features/recruitment/pages/ApplicationsPage')) },
+              { path: 'applications/:id', lazy: page(() => import('@/features/recruitment/pages/ApplicationDetailPage')) },
+              { path: 'candidates', lazy: page(() => import('@/features/recruitment/pages/CandidatesPage')) },
+              { path: 'candidates/:id', lazy: page(() => import('@/features/recruitment/pages/CandidateProfilePage')) },
+            ],
           },
           {
             element: <RequireRole roles={['HR_ADMIN']} />,

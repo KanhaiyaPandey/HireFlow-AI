@@ -253,7 +253,7 @@ The retry and the `FAILED` handling live in the calling service, so they can be 
 - [ ] Generate the key on the server: a fresh UUID for documents, or a fixed per-owner key for replaceable images. Store only the sanitised original name, as metadata.
 - [ ] Go through `FileStorage` (`storePublicImage` / `storePrivateFile`), never `java.io.File` or the Cloudinary SDK in business code.
 - [ ] Private files: register cleanup if the transaction rolls back, and delete the file after commit when the row is removed (see `ResumeService`).
-- [ ] Downloads go through an endpoint that checks permissions, then `switch` on `PrivateFileAccess` (`Redirect` or `Content`). Never store or return a raw Cloudinary URL for a private file.
+- [ ] Downloads go through an endpoint that checks permissions, then returns `fileStorage.privateFileLink(key, downloadName)` as a small DTO (see `ResumeService.link` and `ResumeLinkResponse`). The frontend fetches it with its token and lets the browser open the URL. Never store a private file's URL, and never make one that doesn't expire.
 - [ ] Tests build files in code with `TestFiles` (PDFs via PDFBox, PNGs via ImageIO). Cover the wrong type, a renamed non-PDF, an oversized file, an empty PDF, permissions and the happy path. Integration tests always use local storage; `CloudinaryFileStorageSmokeTest` is the only test that talks to Cloudinary.
 
 ---

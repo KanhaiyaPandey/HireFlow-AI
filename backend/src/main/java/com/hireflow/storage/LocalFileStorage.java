@@ -16,7 +16,7 @@ import com.hireflow.common.exception.NotFoundException;
  *
  * <pre>
  * {dir}/public/companies/{id}/logo.png   served at {publicBaseUrl}/companies/{id}/logo.png
- * {dir}/private/resumes/{uuid}.pdf       only readable through the API
+ * {dir}/private/resumes/{uuid}.pdf       only through a signed link: /api/v1/files/{token}
  * </pre>
  */
 public class LocalFileStorage implements FileStorage {
@@ -25,13 +25,15 @@ public class LocalFileStorage implements FileStorage {
     private final Path privateRoot;
     private final String publicBaseUrl;
     private final Clock clock;
+    private final LocalFileLinks links;
 
-    public LocalFileStorage(Path dir, String publicBaseUrl, Clock clock) {
+    public LocalFileStorage(Path dir, String publicBaseUrl, Clock clock, LocalFileLinks links) {
         Path root = dir.toAbsolutePath().normalize();
         this.publicRoot = root.resolve("public");
         this.privateRoot = root.resolve("private");
         this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
         this.clock = clock;
+        this.links = links;
     }
 
     public Path publicRoot() {
@@ -69,11 +71,22 @@ public class LocalFileStorage implements FileStorage {
     }
 
     @Override
-    public PrivateFileAccess openPrivateFile(String key, String downloadName) {
-        Path file = resolve(privateRoot, key);
+    public TemporaryLink privateFileLink(String key, String downloadName) {
+        if (!Files.isRegularFile(resolve(privateRoot, key))) {
+            throw new NotFoundException("The file is no longer available");
+        }
+        return links.create(key, downloadName);
+    }
+
+    /** Checks a link token; used by LocalFileController. Not part of FileStorage. */
+    public java.util.Optional<LocalFileLinks.Grant> verifyLink(String token) {
+        return links.verify(token);
+    }
+
+    /** The bytes behind a verified link, for LocalFileController. Not part of FileStorage. */
+    public byte[] readPrivateFile(String key) {
         try {
-            String contentType = key.endsWith(".pdf") ? FileType.PDF.contentType() : "application/octet-stream";
-            return new PrivateFileAccess.Content(Files.readAllBytes(file), contentType, downloadName);
+            return Files.readAllBytes(resolve(privateRoot, key));
         } catch (java.nio.file.NoSuchFileException ex) {
             throw new NotFoundException("The file is no longer available");
         } catch (IOException ex) {

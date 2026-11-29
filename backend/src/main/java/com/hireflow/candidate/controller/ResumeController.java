@@ -4,13 +4,12 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import com.hireflow.candidate.dto.ResumeLinkResponse;
 import com.hireflow.candidate.dto.ResumeResponse;
 import com.hireflow.candidate.service.ResumeService;
-import com.hireflow.storage.PrivateFileAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -55,24 +54,24 @@ public class ResumeController {
     }
 
     /**
-     * With Cloudinary this answers 302 to a signed link that expires in minutes; with local storage it
-     * streams the file. Either way the permission check happens here first.
+     * A signed link to the resume, valid for a few minutes: your own, or one submitted to your company.
+     * The SPA opens it in a new tab; the access token never goes into a URL.
      */
+    @GetMapping("/resumes/{id}/link")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'HR_ADMIN', 'RECRUITER')")
+    @Operation(summary = "A short-lived signed download URL for a resume you may see")
+    public ResumeLinkResponse link(@PathVariable UUID id) {
+        return resumeService.link(id);
+    }
+
+    /** Same permission check, answered as a 302 to the signed link (handy for curl and API clients). */
     @GetMapping("/resumes/{id}/download")
     @PreAuthorize("hasAnyRole('CANDIDATE', 'HR_ADMIN', 'RECRUITER')")
-    @Operation(summary = "Download a resume: your own, or one submitted to your company")
-    public ResponseEntity<byte[]> download(@PathVariable UUID id) {
-        return switch (resumeService.download(id)) {
-            case PrivateFileAccess.Redirect redirect -> ResponseEntity.status(302)
-                    .location(redirect.url())
-                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                    .build();
-            case PrivateFileAccess.Content content -> ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(content.contentType()))
-                    .header(HttpHeaders.CONTENT_DISPOSITION,
-                            ContentDisposition.attachment().filename(content.downloadName()).build().toString())
-                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                    .body(content.bytes());
-        };
+    @Operation(summary = "Redirect to a short-lived signed download URL for a resume you may see")
+    public ResponseEntity<Void> download(@PathVariable UUID id) {
+        return ResponseEntity.status(302)
+                .location(URI.create(resumeService.link(id).url()))
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .build();
     }
 }

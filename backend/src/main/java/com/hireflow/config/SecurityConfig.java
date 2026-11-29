@@ -75,6 +75,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/job-board", "/api/v1/job-board/**").permitAll()
                         // Public images when using local storage (Cloudinary serves them itself in production).
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
+                        // Signed private-file links (local storage); the token is the permission.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/files/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
                 .build();

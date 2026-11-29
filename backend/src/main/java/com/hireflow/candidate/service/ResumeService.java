@@ -16,7 +16,8 @@ import com.hireflow.security.CurrentUser;
 import com.hireflow.security.Role;
 import com.hireflow.storage.FileStorage;
 import com.hireflow.storage.FileType;
-import com.hireflow.storage.PrivateFileAccess;
+import com.hireflow.candidate.dto.ResumeLinkResponse;
+import com.hireflow.storage.TemporaryLink;
 import com.hireflow.storage.Uploads;
 import com.hireflow.storage.Uploads.ValidatedFile;
 import lombok.RequiredArgsConstructor;
@@ -102,14 +103,15 @@ public class ResumeService {
      * submitted to. Everyone else gets 404, as if it did not exist.
      */
     @Transactional(readOnly = true)
-    public PrivateFileAccess download(UUID resumeId) {
+    public ResumeLinkResponse link(UUID resumeId) {
         Optional<Resume> resume = switch (currentUser.role()) {
             case CANDIDATE -> resumeRepository.findByIdAndCandidateId(resumeId, myCandidateId());
             case HR_ADMIN, RECRUITER -> resumeRepository.findAttachedToCompany(resumeId, currentUser.requireCompanyId());
             case SUPER_ADMIN, EMPLOYEE -> Optional.empty();
         };
         Resume found = resume.orElseThrow(() -> new NotFoundException("Resume", resumeId));
-        return fileStorage.openPrivateFile(found.getStorageKey(), found.getFileName());
+        TemporaryLink link = fileStorage.privateFileLink(found.getStorageKey(), found.getFileName());
+        return new ResumeLinkResponse(link.url().toString(), found.getFileName(), link.expiresAt());
     }
 
     // ------------------------------------------------------------ helpers

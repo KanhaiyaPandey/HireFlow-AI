@@ -99,11 +99,15 @@ class ApplicationIT extends IntegrationTest {
         UUID applicationId = newApplication(tenant);
         String bearer = tenant.recruiter().bearer();
 
+        perform(get("/api/v1/applications/{id}", applicationId), bearer)
+                .andExpect(jsonPath("$.allowedNextStatuses").value(org.hamcrest.Matchers.contains("SCREENING", "SHORTLISTED", "REJECTED")));
         changeStatus(applicationId, bearer, "SCREENING", null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SCREENING"));
+                .andExpect(jsonPath("$.status").value("SCREENING"))
+                .andExpect(jsonPath("$.allowedNextStatuses").value(org.hamcrest.Matchers.contains("SHORTLISTED", "REJECTED")));
         changeStatus(applicationId, bearer, "SHORTLISTED", "Strong Spring background").andExpect(status().isOk());
         changeStatus(applicationId, bearer, "INTERVIEW_SCHEDULED", null).andExpect(status().isOk());
-        changeStatus(applicationId, bearer, "SELECTED", null).andExpect(status().isOk());
+        changeStatus(applicationId, bearer, "SELECTED", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.allowedNextStatuses").isEmpty());
 
         perform(get("/api/v1/applications/{id}/history", applicationId), bearer)
                 .andExpect(status().isOk())

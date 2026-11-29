@@ -38,9 +38,9 @@ class CloudinaryFileStorageSmokeTest {
         byte[] pdf = TestFiles.pdfWithText("Cloudinary smoke test");
         storage.storePrivateFile(key, pdf, FileType.PDF);
         try {
-            PrivateFileAccess access = storage.openPrivateFile(key, "cv.pdf");
-            assertThat(access).isInstanceOf(PrivateFileAccess.Redirect.class);
-            URI signed = ((PrivateFileAccess.Redirect) access).url();
+            TemporaryLink link = storage.privateFileLink(key, "cv.pdf");
+            URI signed = link.url();
+            assertThat(signed.getHost()).isEqualTo("api.cloudinary.com");
 
             HttpResponse<byte[]> download = http.send(HttpRequest.newBuilder(signed).build(),
                     HttpResponse.BodyHandlers.ofByteArray());

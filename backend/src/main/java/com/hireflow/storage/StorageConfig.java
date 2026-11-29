@@ -4,6 +4,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 
 import com.cloudinary.Cloudinary;
+import com.hireflow.security.JwtProperties;
+import io.jsonwebtoken.io.Decoders;
+import io.jsonwebtoken.security.Keys;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,9 +19,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class StorageConfig {
 
     @Bean
-    FileStorage fileStorage(StorageProperties properties, Clock clock) {
+    FileStorage fileStorage(StorageProperties properties, JwtProperties jwtProperties, Clock clock) {
         return switch (properties.type()) {
-            case LOCAL -> new LocalFileStorage(Path.of(properties.local().dir()), properties.local().publicBaseUrl(), clock);
+            case LOCAL -> new LocalFileStorage(Path.of(properties.local().dir()), properties.local().publicBaseUrl(), clock,
+                    new LocalFileLinks(Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtProperties.secret())),
+                            properties.downloadLinkTtl(), clock));
             case CLOUDINARY -> {
                 StorageProperties.Cloudinary config = properties.cloudinary();
                 if (config == null || !StringUtils.hasText(config.url()) || !config.url().startsWith("cloudinary://")) {

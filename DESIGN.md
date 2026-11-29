@@ -169,11 +169,13 @@ Keep those changes when re-running `shadcn add --overwrite`.
 | `StatusBadge` | Text + dot + tone from `src/lib/status.ts` |
 | `SearchInput`, `FilterDropdown` | Debounced search; single-choice filter that shows its current value |
 | `FormField`, `PasswordInput`, `FormAlert` | Label, control, hint and error wired with `aria-invalid` / `aria-describedby`; show/hide password; form-level messages |
-| `ConfirmDialog` | Only for destructive or hard-to-undo actions, with a named confirm label and a pending state |
+| `ConfirmDialog` | Only for destructive or hard-to-undo actions, with a named confirm label, a pending state, an error slot and optional extra fields (`children`, e.g. a reason) |
 | `EmptyState`, `ErrorState`, `LoadingSkeleton`, `FullPageLoader`, `FullPageError` | Every data view's non-happy states |
 | `BrandLogo` | The logo slot: put the owner's file at `public/logo.svg`; until then a plain "HF" monogram holds the place |
 | `SegmentedControl` | One choice from a few options: date ranges, chart/table view, account type. A radio group with arrow-key navigation |
 | `ChartCard` | Frame for every chart: title, a description that states the headline in words, a Chart/Table switch, and skeleton, empty, error and refreshing (dimmed, no flash) states. The plot fills a stretched card |
+| `TagInput` | A list of short values such as skills: Enter or comma adds, Backspace on an empty field removes the last, duplicates are ignored regardless of case. Chips use the accent tint |
+| `FileDropzone` | Pick or drop one file; shows the chosen file with a remove button. The server still validates the content |
 | `charts/Charts.tsx` | `AreaTrend` (change over time), `HorizontalBars` (a few named categories), `ColumnBars` (counts per period). All single-series, all with the value-first tooltip |
 
 ### Charts (Day 8, following the dataviz method)
@@ -198,4 +200,6 @@ Keep those changes when re-running `shadcn add --overwrite`.
 - **Navigation:** the active item uses `bg-sidebar-accent` with `text-sidebar-accent-foreground` and an indigo icon. Pages not built yet show "Soon" and are not links.
 - **Tables:** sentence-case header labels on a `bg-muted/60` header row, and a `hover:bg-muted/40` row hover.
 - **Auth pages:** a solid indigo brand panel (no gradient) beside a 400px form column. The panel's "Match breakdown" card is labelled "Illustrative example" and shows the scoring rubric (architecture.md §8.4) rather than claiming it.
+- **Pipeline board (Day 10):** one fixed-width (272px) column per application status, in pipeline order, on `bg-muted/50`, scrolling sideways on narrow screens. White cards with the candidate, the job (hidden when the board is filtered to one job) and a "Move" menu. Each column shows its latest 50, with a link to the list view for the rest. Moves come only from the API's `allowedNextStatuses`; Select and Reject end the pipeline, so they confirm first and take an optional reason.
+- **Skill chips:** required skills in `bg-accent text-accent-foreground`, nice-to-haves in `bg-muted`.
 - **Motion:** colour transitions of 150ms. No entrance animations; Radix's own dialog and menu transitions only.
