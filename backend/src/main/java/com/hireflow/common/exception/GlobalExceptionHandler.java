@@ -82,6 +82,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "A service this request depends on is unavailable. Please try again shortly.");
     }
 
+    @ExceptionHandler(QuotaExceededException.class)
+    ProblemDetail handleQuotaExceeded(QuotaExceededException ex) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, "quota-exceeded", "Quota exceeded", ex.getMessage());
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     ProblemDetail handleUnauthorized(UnauthorizedException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "unauthorized", "Unauthorized", ex.getMessage());

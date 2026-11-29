@@ -185,7 +185,7 @@ To add a status or transition: update the enum's transition map, the state diagr
 
 1. **Define the output** as a Java record with Bean Validation constraints. Keep it flat and small.
 2. **Define a port** (interface) in `com.hireflow.ai.<feature>`, such as `QuestionGenerator`, and implement it with Spring AI's `ChatClient`. Business code depends only on the interface.
-3. **Write the prompt** as a versioned resource, `src/main/resources/prompts/<feature>-v1.st`. Spring AI templates use `{placeholders}`, so don't put literal JSON braces in the template. Describe the format in words; `.entity(...)` adds the JSON schema itself.
+3. **Write the prompt** as a versioned resource, `src/main/resources/prompts/<feature>-v1.st`. Spring AI templates use `{placeholders}`, so don't put literal JSON braces in the template. Describe the format in words; `.entity(...)` / `.responseEntity(...)` adds the JSON schema itself. Pass untrusted text as plain user text, not as a template parameter inside a template you wrote.
 4. **Put untrusted text in the user message** and tell the model in the system prompt to treat it as data, not instructions.
 5. **Validate** the result with `Validator`, plus any domain checks (for example, the evidence check in [architecture.md §8.3](architecture.md#83-resume-screening)). Retry once, then fail cleanly.
 6. **Store** `model_name` and `prompt_version` with the result.
@@ -195,42 +195,31 @@ To add a status or transition: update the enum's transition map, the state diagr
 
 ```java
 public interface ResumeExtractor {
-    ResumeExtraction extract(String resumeText);
+    Result extract(String resumeText);   // throws ExtractionException (PROVIDER_ERROR or INVALID_OUTPUT)
+    String promptVersion();
+    record Result(ResumeExtraction extraction, String model, String promptVersion) {}
 }
 
 @Component
-@RequiredArgsConstructor
-class SpringAiResumeExtractor implements ResumeExtractor {
-
-    static final String PROMPT_VERSION = "resume-extraction-v1";
-
-    private final ChatClient chatClient;
-    private final Validator validator;
-
-    @Value("classpath:prompts/resume-extraction-v1-system.st")
-    private Resource systemPrompt;
-
-    @Value("classpath:prompts/resume-extraction-v1-user.st")
-    private Resource userPrompt;
+public class GeminiResumeExtractor implements ResumeExtractor {
+    public static final String PROMPT_VERSION = "resume-extraction-v1";
+    // constructor: ChatClient.Builder, @Value("classpath:prompts/resume-extraction-v1.st") Resource, ...
 
     @Override
-    public ResumeExtraction extract(String resumeText) {
-        ResumeExtraction result = chatClient.prompt()
-                .system(systemPrompt)
-                .user(u -> u.text(userPrompt).param("resumeText", resumeText))
+    public Result extract(String resumeText) {
+        ResponseEntity<ChatResponse, ResumeExtraction> reply = chatClient.prompt()
+                .system(systemPrompt)                      // rules; no resume text here
+                .user(userMessage(resumeText))             // "RESUME START\n…\nRESUME END", no template params
+                .options(GoogleGenAiChatOptions.builder().temperature(0.1).responseMimeType("application/json").build())
                 .call()
-                .entity(ResumeExtraction.class);
-
-        Set<ConstraintViolation<ResumeExtraction>> violations = validator.validate(result);
-        if (!violations.isEmpty()) {
-            throw new InvalidAiOutputException(PROMPT_VERSION, violations);
-        }
-        return result;
+                .responseEntity(ResumeExtraction.class);   // sends the schema, maps the JSON reply
+        return new Result(reply.entity(), modelOf(reply.response()), PROMPT_VERSION);
     }
 }
 ```
 
-The retry and the `FAILED` handling live in the calling service, so they can be unit-tested with a mocked `ResumeExtractor`.
+The adapter does **not** validate. `ScreeningWorker` calls it, runs `ExtractionValidator` (Bean Validation + evidence check), retries once and marks the screening `FAILED`, so all of that is tested with a mocked `ResumeExtractor` (it is a `@MockitoBean` on `IntegrationTest`). The adapter itself is tested with a mocked `ChatModel` behind a real `ChatClient` (`GeminiResumeExtractorTest`): no network, real prompt and JSON mapping.
+
 
 ---
 

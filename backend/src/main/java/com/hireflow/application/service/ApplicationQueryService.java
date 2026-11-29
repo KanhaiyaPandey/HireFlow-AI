@@ -3,14 +3,17 @@ package com.hireflow.application.service;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+
+import com.hireflow.application.dto.ApplicationRef;
 
 import com.hireflow.application.repository.ApplicationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read-only application lookups for the recruitment module. Depends on nothing outside this module. */
+/** Read-only application lookups for the recruitment and ai modules. Depends on nothing outside this module. */
 @Service
 @RequiredArgsConstructor
 public class ApplicationQueryService {
@@ -28,5 +31,12 @@ public class ApplicationQueryService {
             counts.put((UUID) row[0], (Long) row[1]);
         }
         return counts;
+    }
+
+    /** An application of this company, or empty (another company's application looks the same as none). */
+    @Transactional(readOnly = true)
+    public Optional<ApplicationRef> find(UUID companyId, UUID applicationId) {
+        return applicationRepository.findByIdAndCompanyId(applicationId, companyId)
+                .map(a -> new ApplicationRef(a.getId(), a.getCompanyId(), a.getJobId(), a.getCandidateId(), a.getResumeId()));
     }
 }

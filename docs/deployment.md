@@ -142,9 +142,9 @@ hireflow:
 | `FRONTEND_BASE_URL` | ✓ | `https://app.<your-domain>` | Used in invite and reset links |
 | `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`, `SUPER_ADMIN_NAME` | ✓ first boot | | Read by `SuperAdminSeeder` only while no super admin exists. The password must meet the policy (8+ characters, a letter and a digit). Rotate it after the first login |
 | `GEMINI_API_KEY` | ✓ | | From Google AI Studio. Used for both chat and embeddings. Enable billing on its project before real resumes are processed ([architecture.md §8.8](architecture.md#88-cost-and-safety-controls)) |
-| `GEMINI_CHAT_MODEL` | ✓ | current stable Gemini Flash model ID | Take the ID from Google's Gemini API model list. Changing it needs no code change |
+| `GEMINI_CHAT_MODEL` | ✓ | `gemini-3.6-flash` (local default) | Take the ID from Google's Gemini API model list. Changing it needs no code change. Required in production |
 | `GEMINI_EMBEDDING_MODEL` | | `gemini-embedding-001` | Changing it needs a new migration and a full re-index |
-| `AI_DAILY_QUOTA_PER_COMPANY` | | `200` | Screenings, searches and question generations per company per day |
+| `AI_DAILY_QUOTA_PER_COMPANY` | | `200` | AI screenings a company may start per UTC day (429 beyond). Searches and question generations will count too once they exist |
 | `STORAGE_TYPE` | ✓ | `cloudinary` | `local` or `cloudinary` |
 | `STORAGE_LOCAL_DIR` | | `./data/uploads` | Local only |
 | `CLOUDINARY_URL` | ✓ if Cloudinary | `cloudinary://<api_key>:<api_secret>@<cloud_name>` | Copy it from the Cloudinary console. Contains the API secret: keep it server-side only, never in a `VITE_` variable |

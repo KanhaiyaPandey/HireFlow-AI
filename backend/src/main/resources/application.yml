@@ -41,6 +41,25 @@ spring:
         default-page-size: 20
         max-page-size: 100        # ?size=10000 is silently capped
 
+  ai:
+    google:
+      genai:
+        # Gemini Developer API (Google AI Studio key). Without a key the app still starts, but every
+        # screening fails with "The AI service didn't respond". application-prod.yml requires one.
+        api-key: ${GEMINI_API_KEY:missing-gemini-api-key}
+        chat:
+          options:
+            model: ${GEMINI_CHAT_MODEL:gemini-3.6-flash}
+            temperature: 0.1
+
+  task:
+    execution:
+      thread-name-prefix: hireflow-async-
+      pool:
+        core-size: 2
+        max-size: 4
+        queue-capacity: 100
+
   servlet:
     multipart:
       max-file-size: 5MB
@@ -95,3 +114,12 @@ hireflow:
     name: ${SUPER_ADMIN_NAME:Platform Admin}
     email: ${SUPER_ADMIN_EMAIL:}
     password: ${SUPER_ADMIN_PASSWORD:}
+  ai:
+    daily-quota-per-company: ${AI_DAILY_QUOTA_PER_COMPANY:200}
+    max-resume-chars: 30000                          # longer resume text is cut before it reaches the LLM
+    screening-timeout: PT10M                         # a PENDING screening older than this counts as lost
+  scoring:                                           # match rubric, docs/architecture.md §8.4
+    rubric-version: v1
+    required-skills-weight: 60
+    preferred-skills-weight: 20
+    experience-weight: 20

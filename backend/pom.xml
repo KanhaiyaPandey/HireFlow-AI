@@ -132,7 +132,11 @@
             <version>${cloudinary.version}</version>
         </dependency>
 
-        <!-- Added with their module: Spring AI Google GenAI starters (Day 11) -->
+        <!-- AI: Gemini chat (resume extraction, interview questions). Embeddings arrive on Day 13. -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-google-genai</artifactId>
+        </dependency>
 
         <!-- Tests -->
         <dependency>

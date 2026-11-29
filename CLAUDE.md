@@ -8,7 +8,7 @@ HireFlow AI is a multi-tenant HRMS and applicant tracking system (ATS) with AI f
 
 It is a portfolio project for a Java Full Stack role. The author must be able to explain every line in a technical interview, so prefer clear, conventional Spring code over clever abstractions, and keep the scope to what the 18-day plan needs.
 
-**Status:** Days 1–10 are done.
+**Status:** Days 1–11 are done.
 - **Days 1–2:** backend skeleton, Problem Details error handling, `PageResponse`, and the full V1 Flyway schema.
 - **Day 3, authentication:** candidate and company sign-up, login, JWT access tokens, rotating refresh-token cookie with reuse detection, logout, `/auth/me`, and the super admin seeder.
 - **Day 4, HR core:** company profiles and activation; departments with managers; employee records, which always come with an invited login; HR user management (invite, resend, enable/disable); password reset.
@@ -18,7 +18,8 @@ It is a portfolio project for a Java Full Stack role. The author must be able to
 - **Day 8, dashboard:** `/dashboard/overview`, `/recruitment-analytics` and `/employee-analytics` (plain SQL, tenant-scoped, time-zone-aware days); the staff Overview page with KPI cards, a trend chart, the pipeline, top jobs, recent activity, and team charts for HR admins.
 - **Day 9, people pages:** employee list, form and profile; departments with their members.
 - **Day 10, recruitment pages:** jobs (list, form with skill tags, detail with publish/close/reopen and adding a candidate from a resume); the pipeline board (one column per status) with a list view; application detail with status moves, history and notes; the candidate directory and profiles. Resumes download through short-lived signed links (`GET /resumes/{id}/link`, decision D17), and staff application responses carry `allowedNextStatuses`.
-- **Next, Day 11:** AI resume screening (Gemini extraction, Java scoring).
+- **Day 11, AI screening:** the `ai` module. `GeminiResumeExtractor` (Spring AI `ChatClient`, `gemini-3.6-flash`) behind the `ResumeExtractor` port; Bean Validation plus the evidence check with one retry; `MatchScoringService` (rubric v1, experience computed from employment dates); async screenings with polling, a per-company daily quota and the cached extraction in `resumes.parsed_data`. On the frontend, an AI screening panel on the application page.
+- **Next, Day 12:** most of it landed with Day 11 (matching, scores, matched and missing skills, screening history and UI). What's left is the candidate matching dashboard: the sidebar's Screening page, ranking a job's screened applicants by the Java score. Day 13: pgvector embeddings and semantic search.
 - **Not started:** rate limiting and real email delivery (invite and reset links are logged for now). The logo file is pending from the owner (`frontend/public/logo.svg`).
 - **Media:** stored in Cloudinary. Images are public; resumes are `authenticated` and served only through signed URLs (docs/architecture.md §10).
 

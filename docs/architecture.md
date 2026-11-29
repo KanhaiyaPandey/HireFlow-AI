@@ -239,7 +239,8 @@ Enforced with `@EnableMethodSecurity` and `@PreAuthorize` on controller methods,
 ### 6.4 Other controls
 
 - **Validation:** Bean Validation on every request DTO; size limits on all strings and lists.
-- **Rate limiting:** Bucket4j, in-memory. Covers login, register, forgot-password (per IP) and AI endpoints (per company per day). In-memory limits are acceptable for a single instance.
+- **Rate limiting:** Bucket4j, in-memory, for login, register and forgot-password (per IP); not built yet. In-memory limits are acceptable for a single instance.
+- **AI quota:** screenings per company per UTC day (`AI_DAILY_QUOTA_PER_COMPANY`), counted from `ai_screenings` rows, so it survives restarts and needs no extra library. Over the limit is a 429 (`/problems/quota-exceeded`).
 - **CORS:** explicit allowed origins from configuration; credentials allowed only for those origins.
 - **Uploads:** see §10.
 - **Audit:** logins, user and role changes, status changes, deletions and AI runs are written to `audit_logs`.
@@ -366,7 +367,7 @@ sequenceDiagram
     participant M as MatchScoringService
     participant D as DB
 
-    R->>C: POST /ai/screen/{applicationId}
+    R->>C: POST /applications/{id}/screenings
     C->>D: tenant check, insert ai_screenings (PENDING)
     C-->>R: 202 {screeningId}
     C->>S: screen(screeningId)
@@ -380,7 +381,7 @@ sequenceDiagram
     S->>M: score(job, extraction)
     M-->>S: score, breakdown, matched, missing, explanation
     S->>D: update ai_screenings (COMPLETED or FAILED)
-    loop every 2s until done
+    loop every 2s while PENDING
         R->>C: GET /ai/screenings/{id}
     end
 ```
@@ -410,6 +411,13 @@ sequenceDiagram
 2. **Evidence check:** each skill's `evidence` must appear, after normalising whitespace and case, in the resume text. Skills with no evidence are dropped. This filters out hallucinated skills.
 3. On failure: one retry; then `status = FAILED` with `error_message`.
 
+**As built (Day 11):**
+- `ScreeningService.start` checks the tenant, refuses a resume without text (**422**) and a company over its daily quota (**429**), writes the `PENDING` row and publishes `ScreeningRequestedEvent`. `ScreeningWorker` handles it `@Async` with `@TransactionalEventListener(AFTER_COMMIT)`, so the row always exists when the worker starts. The worker has no logged-in user, so every lookup takes the `companyId` explicitly (`ApplicationQueryService.find`, `JobQueryService.findRequirements`, `ResumeContentService`).
+- A second click while a screening is `PENDING` returns that screening instead of starting another. A `PENDING` row older than `hireflow.ai.screening-timeout` (10 minutes, e.g. after a restart) is marked `FAILED` and a new one starts.
+- `resumes.parsed_data` holds `{promptVersion, model, extraction}`. A cache from another prompt version is ignored and the resume is extracted again.
+- Both a provider error and an invalid reply count as a failed attempt. The stored `error_message` is a fixed, user-safe sentence; details go only to the log, and resume text is never logged.
+- `GeminiResumeExtractor` (the `ResumeExtractor` adapter) uses `ChatClient.responseEntity(ResumeExtraction.class)` with `response-mime-type: application/json` and temperature 0.1. The resume sits between `RESUME START` / `RESUME END` markers in the user message; occurrences of those markers inside the resume are replaced, so the text can't close the block. Text over 30,000 characters is cut.
+
 ### 8.4 Match scoring
 
 `MatchScoringService` is pure Java with no I/O, and is unit-tested exhaustively.
@@ -422,7 +430,9 @@ sequenceDiagram
 |---|---:|---|
 | Required skills | 60 | 60 × matched required ÷ total required (full 60 if the job lists none) |
 | Preferred skills | 20 | 20 × matched preferred ÷ total preferred (full 20 if none) |
-| Experience | 20 | 20 if years ≥ min; otherwise 20 × years ÷ min. Being above max is not penalised |
+| Experience | 20 | 20 if years ≥ min (or the job sets no minimum); otherwise 20 × years ÷ min. Being above max is not penalised |
+
+**Years of experience are computed in Java** (`ExperienceCalculator`) from the employment dates the LLM read (`from`/`to` as `YYYY-MM`): overlapping jobs count once, a job without an end date runs until now, and unreadable or backwards dates are ignored. The LLM's own `totalExperienceYears` is stored but never scored, so a resume line such as "20 years of experience" can't raise the score. Skills count only if they survived the evidence check.
 
 The score is rounded to one decimal and stored with the full `score_breakdown`, so the UI can show each component. The **explanation is generated from a template**, not by the LLM. For example: *"Matches 4 of 5 required skills (missing: Kafka). Matches 1 of 2 preferred skills. 2.5 years of experience against a 2-year minimum."*
 
@@ -588,7 +598,8 @@ stateDiagram-v2
     - Resumes: `POST`, `GET` and `DELETE /candidates/me/resumes`, `GET /resumes/{id}/link` (signed link, Day 10) and `GET /resumes/{id}/download` (302 to it); `GET /files/{token}` serves local signed links.
     - Recruiter sourcing: `POST /jobs/{id}/sourced-applications`, multipart with name, email, phone and file.
     - Images: `PUT` and `DELETE /companies/{id}/logo`, and `PUT` and `DELETE /employees/me/photo`.
-  - AI (planned): `GET /ai/screenings/{id}`, `GET /applications/{id}/screenings`, `POST /interviews/{id}/questions`.
+  - AI screening (Day 11): `POST /applications/{id}/screenings` (**202** + `Location`, 422 without resume text, 429 over the daily quota), `GET /applications/{id}/screenings` (newest first) and `GET /ai/screenings/{id}` (poll this).
+  - AI (planned): `POST /interviews/{id}/questions`.
 - **List endpoints:** `?q=` is a case-insensitive "contains" search, in which `%` and `_` match literally. `?sort=` accepts only the fields documented on each endpoint; anything else is a `400` that lists the allowed fields.
 
 ---
@@ -614,6 +625,7 @@ stateDiagram-v2
 | D16 | Dashboard aggregations are plain SQL (`NamedParameterJdbcTemplate`), not JPA | Grouping by day or month, `FILTER`, `AT TIME ZONE` and zero-filling are SQL's job; the queries stay readable and are each scoped by `company_id` | Data volume needs pre-aggregated tables |
 | D15 | Cloudinary for all media: public images, private (`authenticated`) resumes behind signed URLs | One service for images and documents, a free tier, built-in image resizing for logos and avatars; no AWS IAM setup | Storage costs or compliance needs outgrow it |
 | D17 | Private files are downloaded through short-lived signed links (`GET /resumes/{id}/link`), signed by Cloudinary in production and by a file-link JWT locally | The SPA's access token lives in memory and can't ride along on a plain link; signed links work in a new tab or download, expire in minutes, and local development behaves like production | Files must be audited per download, or links must be revocable before they expire |
+| D18 | Chat model `gemini-3.6-flash` (set in `.env`, default in `application.yml`) | Chosen by the owner on Day 11: current Flash model, fast and cheap enough for extraction | Google retires it, or extraction quality is poor |
 
 ---
 
@@ -623,7 +635,6 @@ These are not decided yet. Do not pick one silently.
 
 | Question | Options | Affects |
 |---|---|---|
-| Exact Gemini chat model ID | The current stable Gemini Flash model at build time | Only the `GEMINI_CHAT_MODEL` value; the code doesn't change |
 | Managed PostgreSQL | AWS RDS, Neon, Supabase | Connection string; all support pgvector |
 | Email for invites and password reset | Log-only for the MVP, Amazon SES, Resend, … | Whether reset and invite links are delivered or only logged |
 | Module boundary verification | Convention plus code review, or Spring Modulith's `ApplicationModules.verify()` test | One extra dependency |

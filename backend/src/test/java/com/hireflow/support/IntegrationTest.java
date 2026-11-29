@@ -3,14 +3,17 @@ package com.hireflow.support;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireflow.TestcontainersConfig;
+import com.hireflow.ai.port.ResumeExtractor;
 import com.hireflow.auth.service.AccountEmailSender;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -38,6 +41,10 @@ import org.springframework.web.util.UriComponentsBuilder;
         "hireflow.storage.type=local",
         "hireflow.storage.local.dir=target/test-uploads",
         "hireflow.storage.local.public-base-url=http://localhost/media",
+        // Tests never call a real LLM (CLAUDE.md rule 7): ResumeExtractor is mocked below, and the
+        // key overrides whatever the developer's .env holds.
+        "spring.ai.google.genai.api-key=test-key-never-used",
+        "hireflow.ai.daily-quota-per-company=5",
 })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfig.class, TestFixtures.class})
@@ -58,6 +65,15 @@ public abstract class IntegrationTest {
     /** Captures invite and reset links instead of logging them. Reset after every test. */
     @MockitoBean
     protected AccountEmailSender emailSender;
+
+    /** The LLM port. Stub {@code extract} per test; the prompt version is stubbed for every test. */
+    @MockitoBean
+    protected ResumeExtractor resumeExtractor;
+
+    @BeforeEach
+    void stubPromptVersion() {
+        when(resumeExtractor.promptVersion()).thenReturn("resume-extraction-v1");
+    }
 
     protected String json(Object value) throws Exception {
         return objectMapper.writeValueAsString(value);

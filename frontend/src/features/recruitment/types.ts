@@ -104,3 +104,40 @@ export interface ResumeLink {
   fileName: string
   expiresAt: string
 }
+
+/** Mirrors ai.entity.ScreeningStatus */
+export type ScreeningStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
+
+/** Mirrors ai.dto.ScoreBreakdown: how the Java rubric made the score. */
+export interface ScoreBreakdown {
+  rubricVersion: string
+  requiredSkills: SkillPart
+  preferredSkills: SkillPart
+  experience: { weight: number; years: number; minimum: number | null; points: number }
+}
+
+/** `total` is 0 when the job lists none (which earns the full weight). */
+export interface SkillPart {
+  weight: number
+  matched: number
+  total: number
+  points: number
+}
+
+/** Mirrors ai.dto.ScreeningResponse. Only id, status and createdAt are set while PENDING. */
+export interface Screening {
+  id: string
+  applicationId: string
+  status: ScreeningStatus
+  matchScore: number | null
+  scoreBreakdown: ScoreBreakdown | null
+  /** Job skills found in the resume, with the resume's own words as evidence. */
+  matchedSkills: { skill: string; required: boolean; evidence: string }[] | null
+  missingSkills: { skill: string; required: boolean }[] | null
+  explanation: string | null
+  modelName: string | null
+  promptVersion: string | null
+  errorMessage: string | null
+  createdAt: string
+  completedAt: string | null
+}

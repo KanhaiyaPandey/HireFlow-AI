@@ -9,7 +9,7 @@ import ApplicationDetailPage from './pages/ApplicationDetailPage'
 import ApplicationsPage from './pages/ApplicationsPage'
 import JobDetailPage from './pages/JobDetailPage'
 import JobFormPage from './pages/JobFormPage'
-import type { Application, ApplicationStatus, Job } from './types'
+import type { Application, ApplicationStatus, Job, Screening } from './types'
 
 const page = <T,>(content: T[], totalElements = content.length) => ({ content, page: 0, size: 20, totalElements, totalPages: 1 })
 
@@ -143,6 +143,7 @@ describe('moving an application', () => {
       .on('GET', '/applications/a1', json(200, application('SCREENING', ['SHORTLISTED', 'REJECTED'])))
       .on('GET', '/applications/a1/history', json(200, []))
       .on('GET', '/applications/a1/notes', json(200, []))
+      .on('GET', '/applications/a1/screenings', json(200, []))
     renderRoutes(routes, '/app/applications/a1')
 
     expect(await screen.findByRole('button', { name: 'Shortlist' })).toBeInTheDocument()
@@ -158,6 +159,7 @@ describe('moving an application', () => {
       .on('GET', '/applications/a1', () => ({ status: 200, data: current }))
       .on('GET', '/applications/a1/history', json(200, []))
       .on('GET', '/applications/a1/notes', json(200, []))
+      .on('GET', '/applications/a1/screenings', json(200, []))
       .on('PATCH', '/applications/a1/status', (config) => {
         const body = JSON.parse(config.data as string)
         bodies.push(body)
@@ -186,6 +188,7 @@ describe('moving an application', () => {
       .on('GET', '/applications/a1', json(200, application('INTERVIEW_SCHEDULED', ['SHORTLISTED', 'SELECTED', 'REJECTED'])))
       .on('GET', '/applications/a1/history', json(200, []))
       .on('GET', '/applications/a1/notes', json(200, []))
+      .on('GET', '/applications/a1/screenings', json(200, []))
       .on('PATCH', '/applications/a1/status', problem(409, 'A REJECTED application cannot be moved to SELECTED'))
     renderRoutes(routes, '/app/applications/a1')
 
@@ -227,5 +230,103 @@ describe('the pipeline board', () => {
     renderRoutes(routes, '/app/applications')
     expect(await screen.findByText('No applications yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Go to jobs' })).toBeInTheDocument()
+  })
+})
+
+const completed: Screening = {
+  id: 's1',
+  applicationId: 'a1',
+  status: 'COMPLETED',
+  matchScore: 82.5,
+  scoreBreakdown: {
+    rubricVersion: 'v1',
+    requiredSkills: { weight: 60, matched: 4, total: 5, points: 48 },
+    preferredSkills: { weight: 20, matched: 1, total: 2, points: 10 },
+    experience: { weight: 20, years: 2.5, minimum: 2, points: 20 },
+  },
+  matchedSkills: [{ skill: 'Java', required: true, evidence: 'Built REST APIs in Java' }],
+  missingSkills: [{ skill: 'Kafka', required: true }],
+  explanation: 'Matches 4 of 5 required skills (missing: Kafka).',
+  modelName: 'gemini-3.6-flash',
+  promptVersion: 'resume-extraction-v1',
+  errorMessage: null,
+  createdAt: '2026-11-29T10:00:00Z',
+  completedAt: '2026-11-29T10:00:05Z',
+}
+
+const pending: Screening = {
+  ...completed,
+  id: 's2',
+  status: 'PENDING',
+  matchScore: null,
+  scoreBreakdown: null,
+  matchedSkills: null,
+  missingSkills: null,
+  explanation: null,
+  modelName: null,
+  promptVersion: null,
+  completedAt: null,
+}
+
+function detailApi() {
+  return installFakeApi()
+    .on('GET', '/applications/a1', json(200, application('SCREENING', ['SHORTLISTED', 'REJECTED'])))
+    .on('GET', '/applications/a1/history', json(200, []))
+    .on('GET', '/applications/a1/notes', json(200, []))
+}
+
+describe('AI screening on the application page', () => {
+  it('starts a screening, shows it running, then shows the score and how it was made', async () => {
+    let screenings: Screening[] = []
+    const fake = detailApi()
+      .on('GET', '/applications/a1/screenings', () => ({ status: 200, data: screenings }))
+      .on('POST', '/applications/a1/screenings', () => {
+        // The server answers 202 at once; the next poll finds it finished.
+        screenings = [completed]
+        return { status: 202, data: pending }
+      })
+    renderRoutes(routes, '/app/applications/a1')
+
+    expect(await screen.findByText(/Not screened yet/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Screen resume' }))
+
+    expect(await screen.findByText('82.5')).toBeInTheDocument()
+    expect(fake.calls.filter((c) => c === 'POST /applications/a1/screenings')).toHaveLength(1)
+    expect(screen.getByText('Matches 4 of 5 required skills (missing: Kafka).')).toBeInTheDocument()
+    const meters = screen.getByRole('list', { name: 'How the score was made' })
+    expect(within(meters).getByText('48')).toBeInTheDocument()
+    expect(within(meters).getByText('· 4 of 5')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Found in the resume' })).getByText('Java')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Not found' })).getByText('Kafka')).toBeInTheDocument()
+    expect(screen.getByText('Built REST APIs in Java')).toBeInTheDocument()
+    expect(screen.getByText(/gemini-3\.6-flash · resume-extraction-v1 · rubric v1/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Screen again' })).toBeEnabled()
+  })
+
+  it('shows a running screening and disables starting another', async () => {
+    detailApi().on('GET', '/applications/a1/screenings', json(200, [pending]))
+    renderRoutes(routes, '/app/applications/a1')
+
+    expect(await screen.findByText('Reading the resume and scoring it…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Screen again' })).toBeDisabled()
+  })
+
+  it('explains a failure and keeps the last completed result visible', async () => {
+    const failed: Screening = { ...pending, id: 's3', status: 'FAILED', errorMessage: "The AI couldn't read this resume reliably." }
+    detailApi().on('GET', '/applications/a1/screenings', json(200, [failed, completed]))
+    renderRoutes(routes, '/app/applications/a1')
+
+    expect(await screen.findByText(/The AI couldn't read this resume reliably\. The last completed screening is below\./)).toBeInTheDocument()
+    expect(screen.getByText('82.5')).toBeInTheDocument()
+  })
+
+  it("shows the API's reason when it refuses to screen (quota, no text)", async () => {
+    detailApi()
+      .on('GET', '/applications/a1/screenings', json(200, []))
+      .on('POST', '/applications/a1/screenings', problem(429, "Your company has used today's 200 AI screenings."))
+    renderRoutes(routes, '/app/applications/a1')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Screen resume' }))
+    expect(await screen.findByText("Your company has used today's 200 AI screenings.")).toBeInTheDocument()
   })
 })

@@ -13,6 +13,7 @@ import { errorMessage, statusOf } from '@/lib/problem'
 
 import { useApplication, useDownloadResume } from '../api/applications'
 import { NotesPanel } from '../components/NotesPanel'
+import { ScreeningPanel } from '../components/ScreeningPanel'
 import { NotFoundCard } from '../components/NotFoundCard'
 import { StatusActions } from '../components/StatusMoves'
 import { StatusTimeline } from '../components/StatusTimeline'
@@ -102,6 +103,8 @@ function Detail({ application }: { application: Application }) {
               />
             </div>
           </section>
+
+          <ScreeningPanel applicationId={application.id} />
 
           <section aria-labelledby="notes-heading" className="rounded-xl border border-border bg-card p-6">
             <h2 id="notes-heading" className="mb-4 text-[15px] font-semibold">
